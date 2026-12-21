@@ -1,4 +1,8 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bursa Monte Carlo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="Interactive Monte Carlo simulator for a three-stock Bursa Malaysia portfolio (Maybank, Gamuda, CIMB). Drag the number of simulated trading days, set the risk-free rate and portfolio weights, and see Sharpe, Treynor, upside and downside risk update. Load your own price CSV or edit return, volatility and correlation assumptions. Looks like a finance dashboard with fan charts and histograms.">
@@ -274,7 +278,7 @@ p.rename(columns={v: k for k, v in t.items()})[list(t)].to_csv("prices.csv")</pr
           <h3>Assumptions used by the simulation</h3>
           <div class="sub">Edit any value and the simulation reruns. Daily returns are drawn from a multivariate normal built from these numbers.</div>
           <div class="tablewrap"><table class="inputs-table" id="assump"></table></div>
-          <div class="tools"><button type="button" id="resetAssump">Restore placeholder values</button></div>
+          <div class="tools"><button type="button" id="resetAssump">Restore default values</button></div>
           <div class="msg err" id="pdMsg" hidden></div>
         </div>
       </section>
@@ -294,6 +298,7 @@ p.rename(columns={v: k for k, v in t.items()})[list(t)].to_csv("prices.csv")</pr
   };
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   var S = clone(DEFAULTS), dataLabel = null, ridgeUsed = false;
+  var BASE = { S: clone(DEFAULTS), label: null };
   var cache = null, lastRes = null, lastCtl = null, timer = null;
   function $(id) { return document.getElementById(id); }
 
@@ -710,7 +715,7 @@ p.rename(columns={v: k for k, v in t.items()})[list(t)].to_csv("prices.csv")</pr
     else if (/^co\d\d$/.test(id)) { var a = +id[2], b = +id[3], c = Math.max(-.99, Math.min(.99, v)); S.corr[a][b] = c; S.corr[b][a] = c; }
     renderAssump(); schedule();
   });
-  $('resetAssump').addEventListener('click', function () { S = clone(DEFAULTS); setSource(null); renderAssump(); schedule(); });
+  $('resetAssump').addEventListener('click', function () { S = clone(BASE.S); setSource(BASE.label); renderAssump(); schedule(); });
 
   function setSource(label) {
     dataLabel = label;
@@ -785,9 +790,28 @@ p.rename(columns={v: k for k, v in t.items()})[list(t)].to_csv("prices.csv")</pr
   $('rf').addEventListener('change', renderAssump);
   var rz; if (window.ResizeObserver) new ResizeObserver(function () { clearTimeout(rz); rz = setTimeout(drawCharts, 100); }).observe(document.querySelector('main'));
 
+  /* ---------- automatic data: data.json is rebuilt on a schedule by the GitHub workflow ---------- */
+  function loadLive() {
+    if (!window.fetch || location.protocol === 'file:') return Promise.resolve();
+    return fetch('data.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        var num = function (x) { return typeof x === 'number' && isFinite(x); };
+        var ok = d && Array.isArray(d.annRet) && d.annRet.length === 4 && d.annRet.every(num) &&
+          Array.isArray(d.vol) && d.vol.length === 4 && d.vol.every(function (v) { return num(v) && v > 0; }) &&
+          Array.isArray(d.corr) && d.corr.length === 4 && d.corr.every(function (r) { return Array.isArray(r) && r.length === 4 && r.every(num); });
+        if (!ok) throw new Error('data.json is not in the expected format');
+        S = { annRet: d.annRet, vol: d.vol, corr: d.corr };
+        BASE = { S: clone(S), label: 'Bursa prices to ' + d.asOf + ' · ' + (d.days || 0).toLocaleString('en-US') + ' days · auto-updated' };
+        setSource(BASE.label); renderAssump();
+      })
+      .catch(function () { /* no data.json yet: keep the placeholder inputs */ });
+  }
+
   syncLabels(readControls()); renderAssump(); setSource(null);
-  setTimeout(recalc, 30);
+  loadLive().then(function () { setTimeout(recalc, 30); });
 })();
 </script>
 
-</body></html>
+</body>
+</html>
