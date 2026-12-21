@@ -77,6 +77,22 @@
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .w-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) 44px; gap: 8px; align-items: center; margin-bottom: 6px; }
   .w-row span:last-child { text-align: right; color: var(--ink-2); }
+  .opt-card {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  }
+  
+  .opt-allocation {
+  margin: 7px 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  font-variant-numeric: tabular-nums;
+  }
+  
   .suffix { position: relative; }
   .suffix input { padding-right: 28px; }
   .suffix::after { content: attr(data-suffix); position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
@@ -171,13 +187,21 @@
         <div class="suffix" data-suffix="%"><input type="number" id="rf" value="2.96" min="0" max="20" step="0.01" inputmode="decimal"></div>
       </div>
 
-      <fieldset>
-        <legend>Portfolio weights</legend>
-        <div class="w-row"><label for="w0">Maybank</label><input type="range" id="w0" min="0" max="100" value="33"><span class="num" id="w0v"></span></div>
-        <div class="w-row"><label for="w1">Gamuda</label><input type="range" id="w1" min="0" max="100" value="33"><span class="num" id="w1v"></span></div>
-        <div class="w-row"><label for="w2">CIMB</label><input type="range" id="w2" min="0" max="100" value="33"><span class="num" id="w2v"></span></div>
-        <div class="hint">Sliders are normalised to 100%.</div>
-      </fieldset>
+     <fieldset>
+       <legend>Portfolio weights</legend>
+       <div class="w-row"><label for="w0">Maybank</label><input type="range" id="w0" min="0" max="100" value="33"><span class="num" id="w0v"></span></div>
+       <div class="w-row"><label for="w1">Gamuda</label><input type="range" id="w1" min="0" max="100" value="33"><span class="num" id="w1v"></span></div>
+       <div class="w-row"><label for="w2">CIMB</label><input type="range" id="w2" min="0" max="100" value="33"><span class="num" id="w2v"></span></div>
+       <div class="hint">Sliders are normalised to 100%. Set a stock to 0% to leave it out.</div>
+       
+       <div class="opt-card" aria-live="polite">
+         <strong>Optimised allocation</strong>
+         <div class="hint">Highest estimated Sharpe ratio, long-only, using the current assumptions.</div>
+         <div id="optAllocation" class="opt-allocation"></div>
+         <div class="hint" id="optSummary"></div>
+         <button type="button" id="useOptimized">Use this allocation</button>
+       </div>
+     </fieldset>
 
       <div class="field">
         <label for="init"><span>Initial investment</span><span class="hint">RM</span></label>
@@ -472,6 +496,54 @@ p.rename(columns={v: k for k, v in t.items()})[list(t)].to_csv("prices.csv")</pr
       n: +$('sims').value, seed: Math.max(0, Math.floor(+$('seed').value || 0))
     };
   }
+  
+  function optimizeWeights(rf) {
+    var best = null;
+    var bestSharpe = -Infinity;
+    
+    // Search allocations in 1% steps. All weights are nonnegative and total 100%.
+    for (var a = 0; a <= 100; a++) {
+      for (var b = 0; b <= 100 - a; b++) {
+        var w = [a / 100, b / 100, (100 - a - b) / 100];
+        var ret = 0;
+        var variance = 0;
+
+        for (var i = 0; i < 3; i++) {
+          ret += w[i] * S.annRet[i];
+        }
+        
+        for (var i = 0; i < 3; i++) {
+          for (var j = 0; j < 3; j++) {
+            variance += w[i] * w[j] * S.corr[i][j] * S.vol[i] * S.vol[j];
+          }
+        }
+
+        var vol = Math.sqrt(variance);
+        var sharpe = vol > 0 ? (ret - rf) / vol : -Infinity;
+
+        if (sharpe > bestSharpe) {
+          bestSharpe = sharpe;
+          best = { w: w, ret: ret, vol: vol, sharpe: sharpe };
+        }
+      }
+    }
+
+    return best;
+  }
+
+  function renderOptimizer() {
+    var o = optimizeWeights(readControls().rf);
+
+    $('optAllocation').innerHTML = NAMES.map(function (name, i) {
+      return '<span>' + esc(name) + '</span><b>' +
+        (o.w[i] * 100).toFixed(0) + '%</b>';
+    }).join('');
+
+    $('optSummary').textContent =
+      'Estimated return ' + pct(o.ret) +
+      ' · volatility ' + pct(o.vol) +
+      ' · Sharpe ' + o.sharpe.toFixed(2);
+  }
   function syncLabels(c) {
     $('daysVal').textContent = c.T;
     $('daysHint').textContent = (c.T / TD).toFixed(2) + ' years · 252 days = 1 year';
@@ -542,6 +614,16 @@ p.rename(columns={v: k for k, v in t.items()})[list(t)].to_csv("prices.csv")</pr
       '<div><div class="k">95th percentile end value</div><div class="v">' + rm(R.endVals[2]) + '</div></div>' +
       '<div><div class="k">Max drawdown (median / worst 5%)</div><div class="v">' + pct(R.mdd[0], 0) + ' / ' + pct(R.mdd[1], 0) + '</div></div>';
     renderTable(); renderEvoTable(); drawCharts();
+    
+    $('useOptimized').addEventListener('click', function () {
+      var o = optimizeWeights(readControls().rf);
+      
+      o.w.forEach(function (weight, i) {
+        $('w' + i).value = Math.round(weight * 100);
+      });
+
+      schedule();
+    });
   }
 
   function renderTable() {
