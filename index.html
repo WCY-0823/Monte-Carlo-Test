@@ -205,10 +205,14 @@
   function selectedWeights(raw) {
     var minimum = 0.05;
     var remaining = 1 - minimum * raw.length;
-    var total = raw.reduce(function (sum, value) {return sum + value;}, 0)
+    var total = raw.reduce(function (sum, value) {
+      return sum + value;
+    }, 0)
 
     if (total <= 0) {
-      raw = raw.map(funtion () { return 1; });
+      raw = raw.map(function () { 
+        return 1; 
+      });
       total = raw.length;
     }
 
@@ -400,7 +404,7 @@
       var name = esc(data.names[index]);
       return '<label class="weight-row">' +
         '<span>' + name + '</span>' +
-        '<input type="range" min="10" max="100" step="1" data-weight-index="' + index +
+        '<input type="range" min="1" max="100" step="1" data-weight-index="' + index +
         '" value="' + Math.round(normalized[pos] * 100) + '">' +
         '<b>' + pct(normalized[pos], 1) + "</b></label>";
     }).join("");
