@@ -6,15 +6,15 @@
   <title>Bursa Monte Carlo Portfolio</title>
   <style>
     :root {
-      color-scheme: light;
-      --bg: #f3f5f8;
-      --card: #fff;
-      --line: #d8dee8;
-      --ink: #121a27;
-      --muted: #657187;
-      --accent: #2456d6;
-      --good: #177b50;
-      --bad: #b83228;
+      color-scheme: dark;
+      --bg: #0d121a;
+      --card: #151c27;
+      --line: #293446;
+      --ink: #e9eef6;
+      --muted: #a9b4c6;
+      --accent: #6d97ff;
+      --good: #3fcf8e;
+      --bad: #ff7d6e;
     }
     * { box-sizing: border-box; }
     body {
@@ -51,7 +51,7 @@
       gap: 8px;
       align-items: center;
       padding: 4px 0;
-      border-bottom: 1px solid #edf0f4;
+      border-bottom: 1px solid var(--line);
     }
     .stock-choice:last-child { border-bottom: 0; }
     .stock-code { color: var(--muted); font-size: 12px; }
@@ -74,7 +74,7 @@
       padding: 8px 12px;
       border: 1px solid var(--line);
       border-radius: 7px;
-      background: white;
+      background: var(--card);
       color: var(--ink);
       font: inherit;
       cursor: pointer;
@@ -203,11 +203,18 @@
   function fmtNum(x, d) { return Number(x).toFixed(d === undefined ? 2 : d); }
 
   function selectedWeights(raw) {
-    var total = raw.reduce(function (a, b) { return a + b; }, 0);
+    var minimum = 0.05;
+    var remaining = 1 - minimum * raw.length;
+    var total = raw.reduce(function (sum, value) {return sum + value;}, 0)
+
     if (total <= 0) {
-      return raw.map(function () { return 1 / raw.length; });
+      raw = raw.map(funtion () { return 1; });
+      total = raw.length;
     }
-    return raw.map(function (x) { return x / total; });
+
+    return raw.map(function (value) {
+      return minimum + (value / total) * remaining;
+    });
   }
 
   function covariance(i, j) {
@@ -248,7 +255,11 @@
         raw.push(x);
         total += x;
       }
-      var weights = raw.map(function (x) { return x / total; });
+      var minWeight = 0.05;
+      var remaining =1 - minWeight * indices.length;
+      var weights = raw.map(function (x) {
+        return minWeight + (x / total) * remaining;
+      });
       var stats = portfolioStats(indices, weights, rf);
 
       if (!bestStats || stats.sharpe > bestStats.sharpe) {
@@ -389,14 +400,14 @@
       var name = esc(data.names[index]);
       return '<label class="weight-row">' +
         '<span>' + name + '</span>' +
-        '<input type="range" min="0" max="100" step="1" data-weight-index="' + index +
+        '<input type="range" min="10" max="100" step="1" data-weight-index="' + index +
         '" value="' + Math.round(normalized[pos] * 100) + '">' +
-        '<b>' + pct(normalized[pos], 0) + "</b></label>";
+        '<b>' + pct(normalized[pos], 1) + "</b></label>";
     }).join("");
 
     $("manualWeights").querySelectorAll("input").forEach(function (input) {
       input.addEventListener("input", function () {
-        manualRaw[+input.dataset.weightIndex] = +input.value;
+        manualRaw[+input.dataset.weightIndex] = Math.max(1, +input.value);
         renderManualWeights();
         scheduleRun();
       });
