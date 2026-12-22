@@ -160,7 +160,7 @@
           </div>
           <div class="field">
               <label for="initialCapital">Initial Capital (RM) </label>
-              <input id="initialCapital" tyoe="number"
+              <input id="initialCapital" type="number"
                      value="100000" min="1000" step="1000">
           </div>
           <div class="field">
@@ -533,13 +533,12 @@
     function x(day) {
       return margin.left + (day / days) * plotWidth;
     }
-    function y(value) {
-      var portfolioValue = value * initial;
+    function y(portfolioValue) {
       return margin.top +
         (1 - (portfolioValue - low)/ (high - low)) * plotHeight;
     }
     function points(values) {
-      return values.map(function (value, i) {
+      return values.map(function (multiple, i) {
         return x(fan.days[i]).toFixed(1) + "," + y(multiple * initial).toFixed(1);
       }).join(" ");
     }
