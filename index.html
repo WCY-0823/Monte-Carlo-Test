@@ -114,6 +114,17 @@
       .layout { grid-template-columns: 1fr; }
       .metrics { grid-template-columns: 1fr 1fr; }
     }
+
+    .fan-chart {
+      width: 100%;
+      min-height: 300px;
+      overflow: hidden;
+    }
+    .fan-chart svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
   </style>
 </head>
 <body>
@@ -175,6 +186,13 @@
       <div class="card">
         <h2>Your portfolio results</h2>
         <div id="metrics" class="metrics"></div>
+
+        <!-- Chart area -->
+        <h2 style="margin-top:18px">Monte Carlo Portfolio Paths</h2>
+        <p>Simulated Portfolio Value, shown relative to the starting value.</p>
+        <div id="fanChart" class="fan-chart" role="img"
+          aria-label="Monte Carlo portfolio value fan chart"></div>
+        
         <div id="simulationDetails" class="hint" style="margin-top:10px"></div>
       </div>
     </section>
@@ -321,13 +339,9 @@
 
   function simulate(indices, weights, days, sims, seed) {
     var n = indices.length;
-    var corr = indices.map(function (i) {
-      return indices.map(function (j) { return data.corr[i][j]; });
-    });
-
     var annualCov = indices.map(function (i, a) {
       return indices.map(function (j, b) {
-        return corr[a][b] * data.vol[i] * data.vol[j];
+        return data.corr[i][j] * data.vol[i] * data.vol[j];
       });
     });
     var dailyCov = annualCov.map(function (row) {
@@ -341,6 +355,20 @@
       return Math.log(1 + data.annRet[i]) / DAYS_PER_YEAR;
     });
 
+    // Record up to 60 points, including the final simulation day.
+    var pointCount = Math.min(61, days + 1);
+    var checkpointDays = [];
+    for (var k = 1; k < pointCount; k++) {
+      checkpointDays.push(Math.round(k * days / (pointCount - 1)));
+    }
+
+    var fanValues = checkpointDays.map(function () {
+      return new Float32Array(sims);
+    });
+    var sampleCount = Math.min(24, sims);
+    var samplePaths = [];
+    for (var p = 0; p < sampleCount; p++) samplePaths.push([1]);
+
     var rng = mulberry32(seed >>> 0);
     var returns = new Array(sims);
     var z = new Array(n);
@@ -348,28 +376,67 @@
 
     for (var s = 0; s < sims; s++) {
       var cumulative = new Array(n).fill(0);
+      var checkpoint = 0;
+
       for (var d = 0; d < days; d++) {
         for (var a = 0; a < n; a++) z[a] = normal(rng);
+
         for (var i = 0; i < n; i++) {
           var shock = 0;
           for (var j = 0; j <= i; j++) shock += L[i][j] * z[j];
           shocks[i] = shock;
           cumulative[i] += means[i] + shock;
         }
+
+        if (checkpoint < checkpointDays.length &&
+            checkpointDays[checkpoint] === d + 1) {
+          var value = 0;
+          for (var a = 0; a < n; a++) {
+            value += weights[a] * Math.exp(cumulative[a]);
+          }
+
+          fanValues[checkpoint][s] = value;
+          if (s < sampleCount) samplePaths[s].push(value);
+          checkpoint++;
+        }
       }
 
       var ending = 0;
-      for (var a = 0; a < n; a++) ending += weights[a] * Math.exp(cumulative[a]);
+      for (var a = 0; a < n; a++) {
+        ending += weights[a] * Math.exp(cumulative[a]);
+      }
       returns[s] = ending - 1;
     }
 
     returns.sort(function (a, b) { return a - b; });
+
+    var fan = {
+      days: [0].concat(checkpointDays),
+      p5: [1],
+      p25: [1],
+      median: [1],
+      p75: [1],
+      p95: [1],
+      samples: samplePaths
+    };
+
+    fanValues.forEach(function (values) {
+      var sorted = Array.from(values).sort(function (a, b) { return a - b; });
+      fan.p5.push(percentile(sorted, 0.05));
+      fan.p25.push(percentile(sorted, 0.25));
+      fan.median.push(percentile(sorted, 0.5));
+      fan.p75.push(percentile(sorted, 0.75));
+      fan.p95.push(percentile(sorted, 0.95));
+    });
+
     var lossCount = returns.filter(function (r) { return r < 0; }).length;
+
     return {
       p5: percentile(returns, 0.05),
       median: percentile(returns, 0.5),
       p95: percentile(returns, 0.95),
-      probLoss: lossCount / returns.length
+      probLoss: lossCount / returns.length,
+      fan: fan
     };
   }
 
@@ -464,6 +531,7 @@
     setTimeout(function () {
       try {
         var result = simulate(selected, weights, days, sims, seed);
+        drawFan(result.fan, days);
         $("metrics").innerHTML =
           metric("Expected return / year", pct(stats.ret)) +
           metric("Volatility / year", pct(stats.vol)) +
