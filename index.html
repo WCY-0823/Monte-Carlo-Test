@@ -156,6 +156,11 @@
         <div class="controls">
           <div class="field">
             <label for="days">Trading days</label>
+            <div class="field">
+              <label for="initialCapital">Initial Capital (RM) </label>
+              <input id="initialCapital" tyoe="number"
+                     value="100000" min="1000" step="1000">
+            </div>
             <input id="days" type="number" value="504" min="21" max="1260" step="21">
           </div>
           <div class="field">
@@ -189,7 +194,7 @@
 
         <!-- Chart area -->
         <h2 style="margin-top:18px">Monte Carlo Portfolio Paths</h2>
-        <p>Simulated Portfolio Value, shown relative to the starting value.</p>
+        <p>Simulated Portfolio Value in RM, starting from your initial capital.</p>
         <div id="fanChart" class="fan-chart" role="img"
           aria-label="Monte Carlo portfolio value fan chart"></div>
         
@@ -511,7 +516,7 @@
       }).join("") + "</tbody></table>";
   }
 
-  function drawFan(fan, days) {
+  function drawFan(fan, days, initial) {
     var el = $("fanChart");
     var width = Math.max(320, el.clientWidth || 620);
     var height = 320;
@@ -519,8 +524,8 @@
     var plotWidth = width - margin.left - margin.right;
     var plotHeight = height - margin.top - margin.bottom;
 
-    var low = Math.min.apply(null, fan.p5);
-    var high = Math.max.apply(null, fan.p95);
+    var low = Math.min.apply(null, fan.p5) * initial;
+    var high = Math.max.apply(null, fan.p95) * initial;
     var pad = Math.max((high - low) * 0.08, 0.03);
     low -= pad;
     high += pad;
@@ -529,7 +534,9 @@
       return margin.left + (day / days) * plotWidth;
     }
     function y(value) {
-      return margin.top + (1 - (value - low) / (high - low)) * plotHeight;
+      var portfolioValue = value * initial;
+      return margin.top +
+        (1 - (portfolioValue - low)/ (high - low)) * plotHeight;
     }
     function points(values) {
       return values.map(function (value, i) {
@@ -552,7 +559,7 @@
         '" stroke="var(--line)"/>';
       svg += '<text x="' + (margin.left - 8) + '" y="' + (yy + 4) +
         '" text-anchor="end" fill="var(--muted)" font-size="11">' +
-        value.toFixed(2) + "×</text>";
+        "RM " + Math.round(value).toLocalString("en-US")</text>";
     }
 
     fan.samples.forEach(function (path) {
@@ -593,12 +600,16 @@
     var days = Math.max(21, Math.min(1260, +$("days").value || 504));
     var sims = Math.max(100, Math.min(10000, +$("sims").value || 2000));
     var seed = Math.max(0, Math.floor(+$("seed").value || 0));
+    var initial = Math.max(
+      1000,
+      +$("initialCapital").value || 100000
+    );
 
     $("status").textContent = "Simulating…";
     setTimeout(function () {
       try {
         var result = simulate(selected, weights, days, sims, seed);
-        drawFan(result.fan, days);
+        drawFan(result.fan, days, initial);
         $("metrics").innerHTML =
           metric("Expected return / year", pct(stats.ret)) +
           metric("Volatility / year", pct(stats.vol)) +
@@ -672,7 +683,7 @@
 
   $("equalWeights").addEventListener("click", setEqualWeights);
 
-  ["days", "rf", "sims", "seed"].forEach(function (id) {
+  ["days", "rf", "sims", "seed", "initialCapital"].forEach(function (id) {
     $(id).addEventListener("input", scheduleRun);
     $(id).addEventListener("change", scheduleRun);
   });
