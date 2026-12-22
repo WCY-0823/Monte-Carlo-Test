@@ -558,7 +558,7 @@
         '" stroke="var(--line)"/>';
       svg += '<text x="' + (margin.left - 8) + '" y="' + (yy + 4) +
         '" text-anchor="end" fill="var(--muted)" font-size="11">' +
-        "RM " + Math.round(value).toLocaleString("en-US") + "</text>";
+        Math.round(value).toLocaleString("en-US") + "</text>";
     }
 
     fan.samples.forEach(function (path) {
