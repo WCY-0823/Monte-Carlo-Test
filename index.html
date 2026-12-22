@@ -155,13 +155,13 @@
         <h2>Simulation settings</h2>
         <div class="controls">
           <div class="field">
-            <label for="days">Trading days</label>
-            <div class="field">
+            <label for="days">Trading days</label> 
+            <input id="days" type="number" value="504" min="21" max="1260" step="21">
+          </div>
+          <div class="field">
               <label for="initialCapital">Initial Capital (RM) </label>
               <input id="initialCapital" tyoe="number"
                      value="100000" min="1000" step="1000">
-            </div>
-            <input id="days" type="number" value="504" min="21" max="1260" step="21">
           </div>
           <div class="field">
             <label for="rf">Risk-free rate (% per year)</label>
@@ -526,7 +526,7 @@
 
     var low = Math.min.apply(null, fan.p5) * initial;
     var high = Math.max.apply(null, fan.p95) * initial;
-    var pad = Math.max((high - low) * 0.08, 0.03);
+    var pad = Math.max((high - low) * 0.08, initial * 0.03);
     low -= pad;
     high += pad;
 
@@ -540,7 +540,7 @@
     }
     function points(values) {
       return values.map(function (value, i) {
-        return x(fan.days[i]).toFixed(1) + "," + y(value).toFixed(1);
+        return x(fan.days[i]).toFixed(1) + "," + y(multiple * initial).toFixed(1);
       }).join(" ");
     }
     function band(lower, upper) {
@@ -559,7 +559,7 @@
         '" stroke="var(--line)"/>';
       svg += '<text x="' + (margin.left - 8) + '" y="' + (yy + 4) +
         '" text-anchor="end" fill="var(--muted)" font-size="11">' +
-        "RM " + Math.round(value).toLocalString("en-US")</text>";
+        "RM " + Math.round(value).toLocaleString("en-US") + "</text>";
     }
 
     fan.samples.forEach(function (path) {
